@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KARLO STORE PRO</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
+
+<style>
+body{margin:0;font-family:'Tajawal',sans-serif;background:#05070a;color:#fff}
+header{text-align:center;padding:15px;border-bottom:2px solid #00d2ff}
+.logo{font-size:28px;color:#00d2ff;font-weight:bold}
+.nav{display:flex;justify-content:center;gap:10px;padding:10px;background:#00000055;position:sticky;top:0}
+.nav button{padding:10px;border:none;border-radius:10px;background:#111;color:#ccc;cursor:pointer}
+.nav button.active{background:#00d2ff;color:#000}
+.section{display:none;padding:15px}
+.section.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.card{background:#111;padding:10px;border-radius:10px;text-align:center;margin-bottom:10px}
+.card img{width:100%;border-radius:10px;max-height:150px;object-fit:cover}
+button{background:#00d2ff;border:none;padding:8px;border-radius:8px;cursor:pointer;color:#000;font-weight:bold;margin:5px}
+.admin-btn{position:fixed;top:10px;left:10px}
+#admin{display:none;background:#000;padding:15px;border:1px solid #00d2ff}
+input{width:90%;padding:8px;margin:5px 0;background:#222;color:#fff;border:1px solid #444}
+.modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:#000000cc}
+.modal-content{background:#111;margin:10% auto;padding:15px;width:80%;border-radius:12px;text-align:center}
+</style>
+</head>
+
+<body>
+
+<header>
+<div class="logo">KARLO STORE 🔥</div>
+</header>
+
+<div class="nav">
+<button class="active" onclick="show('shop',this)">الشحن</button>
+<button onclick="show('acc',this)">الحسابات</button>
+</div>
+
+<div id="shop" class="section active"></div>
+<div id="acc" class="section"></div>
+
+<button class="admin-btn" onclick="openAdmin()">🔐</button>
+
+<div id="admin">
+<h3>لوحة التحكم 🔥</h3>
+<h4>إضافة شحن</h4>
+<input id="pname" placeholder="اسم اللعبة">
+<input id="pprice" placeholder="سعر الوحدة (مثال: 12.5)">
+<input type="file" id="pimg">
+<button onclick="addProduct()">إضافة للمتجر</button>
+<hr>
+<h4>📦 الطلبات الحالية</h4>
+<div id="ordersBox"></div>
+</div>
+
+<div class="modal" id="modal">
+<div class="modal-content">
+<h3 id="mTitle"></h3>
+<div id="step1">
+<input id="qty" type="number" placeholder="كمية الوحدات">
+<button onclick="nextStep(2)">التالي</button>
+</div>
+<div id="step2" style="display:none">
+<input id="playerId" placeholder="ID اللاعب">
+<button onclick="nextStep(3)">التالي</button>
+</div>
+<div id="step3" style="display:none">
+<p>حوّل إلى:</p>
+<p>📱 مدار: 0934551020 | ليبيانا: 0922131336</p>
+<input id="ref" placeholder="رقم التحويل أو المرجع">
+<button onclick="sendOrder()">إرسال الطلب</button>
+</div>
+<div id="step4" style="display:none"><h3>⏳ جاري الإرسال...</h3></div>
+<div id="step5" style="display:none"><h2>✅ تم استلام طلبك</h2><button onclick="closeModal()">إغلاق</button></div>
+</div>
+</div>
+
+<script>
+// إعدادات Firebase الخاصة بك التي زودتني بها
+const firebaseConfig = {
+  apiKey: "AIzaSyD2O2FyQLZ-fUmO0ioQreTEiROljKiEZk0",
+  authDomain: "karlo-stor-2e7f5.firebaseapp.com",
+  projectId: "karlo-stor-2e7f5",
+  storageBucket: "karlo-stor-2e7f5.firebasestorage.app",
+  messagingSenderId: "482222818222",
+  appId: "1:482222818222:web:adce8c6a6434a823¹40fe3f",
+  measurementId: "G-KZCE6J4GDD"
+};
+
+// بدء تشغيل Firebase
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+let products = [];
+let selected = null;
+
+// جلب البيانات تلقائياً عند أي تغيير
+function init() {
+    db.collection("products").onSnapshot(snapshot => {
+        products = snapshot.docs.map(doc => ({id: doc.id, ...doc.data()}));
+        render();
+    });
+}
+
+function show(id, btn) {
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(id).classList.add('active');
+}
+
+function render() {
+    let s = document.getElementById("shop");
+    s.innerHTML = "";
+    products.forEach((p, i) => {
+        s.innerHTML += `
+        <div class="card" onclick="buy(${i})">
+        <img src="${p.img}">
+        <h4>${p.name}</h4>
+        <p>${p.price} D.L</p>
+        </div>`;
+    });
+}
+
+function buy(i) {
+    selected = products[i];
+    document.getElementById("modal").style.display = "block";
+    mTitle.innerText = selected.name;
+    nextStep(1);
+}
+
+function nextStep(n) {
+    [1,2,3,4,5].forEach(s => document.getElementById('step'+s).style.display = 'none');
+    document.getElementById('step'+n).style.display = 'block';
+}
+
+async function sendOrder() {
+    let qty = Number(document.getElementById("qty").value);
+    nextStep(4);
+    await db.collection("orders").add({
+        game: selected.name,
+        qty: qty,
+        playerId: document.getElementById("playerId").value,
+        ref: document.getElementById("ref").value,
+        total: qty * selected.price,
+        status: "قيد المراجعة",
+        time: new Date()
+    });
+    nextStep(5);
+}
+
+function closeModal() { document.getElementById("modal").style.display = "none"; }
+
+/* لوحة التحكم */
+function openAdmin() {
+    if(prompt("كلمة السر") == "1234") {
+        document.getElementById("admin").style.display = "block";
+        renderOrders();
+    }
+}
+
+async function addProduct() {
+    let file = document.getElementById("pimg").files[0];
+    let r = new FileReader();
+    r.onload = async function() {
+        await db.collection("products").add({
+            name: document.getElementById("pname").value,
+            price: Number(document.getElementById("pprice").value),
+            img: r.result
+        });
+        alert("تمت الإضافة بنجاح");
+    };
+    r.readAsDataURL(file);
+}
+
+function renderOrders() {
+    db.collection("orders").orderBy("time", "desc").onSnapshot(snapshot => {
+        let box = document.getElementById("ordersBox");
+        box.innerHTML = "";
+        snapshot.forEach(doc => {
+            let o = doc.data();
+            box.innerHTML += `
+            <div class="card" style="border:1px solid #333">
+            <p>${o.game} - الكمية: ${o.qty}</p>
+            <p>ID: ${o.playerId} | المرجع: ${o.ref}</p>
+            <p>الحالة: ${o.status}</p>
+            <button onclick="db.collection('orders').doc('${doc.id}').update({status:'تم الشحن ✅'})">تم الشحن</button>
+            <button onclick="db.collection('orders').doc('${doc.id}').delete()">حذف</button>
+            </div>`;
+        });
+    });
+}
+
+init();
+</script>
+
+</body>
+</html>
